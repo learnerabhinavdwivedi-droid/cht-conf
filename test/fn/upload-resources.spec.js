@@ -22,6 +22,7 @@ describe('Upload Resources', () => {
       expect(uploadConfigurationDocs.args[0][0]).to.equal(configurationPath);
       expect(uploadConfigurationDocs.args[0][1]).to.equal(directoryPath);
       expect(uploadConfigurationDocs.args[0][2]).to.equal(dbDocName);
+      expect(uploadConfigurationDocs.args[0][3].processJson).to.be.a('function');
     });
   });
 });

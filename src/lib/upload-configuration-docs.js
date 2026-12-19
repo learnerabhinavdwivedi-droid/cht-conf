@@ -22,46 +22,33 @@ function filterAttachments(attachments, settings) {
     }, {});
 }
 
-/**
- * Upload Configuration to DB's document
- * @param configPath (Mandatory) String. Path to configuration json file.
- * @param directoryPath (Mandatory) String. Path to directory of attachments.
- * @param dbDocName (Mandatory) String. DB's document name.
- * @param processJson (Optional) Function. Receives the content of configuration json and
- *        returns an object that is used for extending the DB's document.
- * @param validate (Optional) Function. Receives the settings and the attachments from the
- *        directory, and returns `{ valid, error }`. Nothing is uploaded when it is not valid.
- * @return {Promise<void>}
- */
-module.exports = async (configPath, directoryPath, dbDocName, processJson, validate) => {
+const readConfiguration = (configPath, directoryPath, dbDocName) => {
   if (!configPath && !directoryPath && !dbDocName) {
     warn('Information missing: Make sure to provide the configuration file path and the directory path.');
-    return Promise.resolve();
+    return;
   }
 
   const jsonPath = fs.path.resolve(configPath);
-
   if (!fs.exists(jsonPath)) {
     warn(`No configuration file found at path: ${jsonPath}`);
-    return Promise.resolve();
+    return;
   }
 
-  const json = fs.readJson(jsonPath);
-  const settings = processJson ? processJson(json) : json;
-  const attachments = attachmentsFromDir(directoryPath);
+  return { jsonPath, json: fs.readJson(jsonPath) };
+};
 
-  if (validate) {
-    const result = validate(settings, attachments);
-    if (!result.valid) {
-      throw new Error(`Invalid ${dbDocName} configuration in ${jsonPath}: ${result.error}`);
-    }
+const checkConfiguration = ({ validate, settings, attachments, dbDocName, jsonPath }) => {
+  if (!validate) {
+    return;
   }
-  const baseDocument = {
-    _id: dbDocName,
-    _attachments: filterAttachments(attachments, settings)
-  };
-  const doc = Object.assign({}, baseDocument, settings);
 
+  const { valid, error } = validate(settings, attachments);
+  if (!valid) {
+    throw new Error(`Invalid ${dbDocName} configuration in ${jsonPath}: ${error}`);
+  }
+};
+
+const uploadDoc = async (doc) => {
   const db = pouch();
 
   const changes = await warnUploadOverwrite.preUploadDoc(db, doc);
@@ -74,6 +61,37 @@ module.exports = async (configPath, directoryPath, dbDocName, processJson, valid
   }
 
   await warnUploadOverwrite.postUploadDoc(db, doc);
-
-  return Promise.resolve();
 };
+
+/**
+ * Upload Configuration to DB's document
+ * @param configPath (Mandatory) String. Path to configuration json file.
+ * @param directoryPath (Mandatory) String. Path to directory of attachments.
+ * @param dbDocName (Mandatory) String. DB's document name.
+ * @param options (Optional) Object with:
+ *        - processJson Function. Receives the content of configuration json and
+ *          returns an object that is used for extending the DB's document.
+ *        - validate Function. Receives the settings and the attachments from the
+ *          directory, and returns `{ valid, error }`. Nothing is uploaded when it is not valid.
+ * @return {Promise<void>}
+ */
+async function uploadConfigurationDocs(configPath, directoryPath, dbDocName, { processJson, validate } = {}) {
+  const configuration = readConfiguration(configPath, directoryPath, dbDocName);
+  if (!configuration) {
+    return;
+  }
+
+  const { jsonPath, json } = configuration;
+  const settings = processJson ? processJson(json) : json;
+  const attachments = attachmentsFromDir(directoryPath);
+
+  checkConfiguration({ validate, settings, attachments, dbDocName, jsonPath });
+
+  const baseDocument = {
+    _id: dbDocName,
+    _attachments: filterAttachments(attachments, settings)
+  };
+  await uploadDoc(Object.assign({}, baseDocument, settings));
+}
+
+module.exports = uploadConfigurationDocs;

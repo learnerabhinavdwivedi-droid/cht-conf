@@ -19,7 +19,7 @@ const PartnersSchema = joi.object({
 }).unknown(true);
 
 // File names that the schema rejects are reported by the schema, so only non-empty strings are looked up.
-const findMissingAttachments = (resources, attachments = {}, directoryName) => {
+const findMissingAttachments = (resources, directoryName, attachments = {}) => {
   if (!resources || typeof resources !== 'object' || Array.isArray(resources)) {
     return [];
   }
@@ -34,7 +34,7 @@ const validate = (schema, json, attachments, directoryName) => {
   const { error } = schema.validate(json, { abortEarly: false });
   const problems = [
     ...(error ? error.details.map(detail => detail.message) : []),
-    ...findMissingAttachments(json?.resources, attachments, directoryName),
+    ...findMissingAttachments(json?.resources, directoryName, attachments),
   ];
 
   return problems.length ? { valid: false, error: problems.join('; ') } : { valid: true };
