@@ -91,7 +91,7 @@ async function uploadConfigurationDocs(configPath, directoryPath, dbDocName, { p
     _id: dbDocName,
     _attachments: filterAttachments(attachments, settings)
   };
-  await uploadDoc(Object.assign({}, baseDocument, settings));
+  await uploadDoc({ ...baseDocument, ...settings });
 }
 
 module.exports = uploadConfigurationDocs;
